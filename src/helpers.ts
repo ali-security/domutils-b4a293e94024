@@ -83,29 +83,31 @@ export function compareDocumentPosition(nodeA: Node, nodeB: Node): number {
 
     let current = hasChildren(nodeA) ? nodeA : nodeA.parent;
     while (current) {
-        aParents.unshift(current);
+        aParents.push(current);
         current = current.parent;
     }
     current = hasChildren(nodeB) ? nodeB : nodeB.parent;
     while (current) {
-        bParents.unshift(current);
+        bParents.push(current);
         current = current.parent;
     }
 
-    const maxIdx = Math.min(aParents.length, bParents.length);
-    let idx = 0;
-    while (idx < maxIdx && aParents[idx] === bParents[idx]) {
-        idx++;
+    // The chains run leaf to root; compare them from the root end.
+    let a = aParents.length - 1;
+    let b = bParents.length - 1;
+    while (a >= 0 && b >= 0 && aParents[a] === bParents[b]) {
+        a--;
+        b--;
     }
 
-    if (idx === 0) {
+    if (a === aParents.length - 1) {
         return DocumentPosition.DISCONNECTED;
     }
 
-    const sharedParent = aParents[idx - 1];
+    const sharedParent = aParents[a + 1];
     const siblings = sharedParent.children;
-    const aSibling = aParents[idx];
-    const bSibling = bParents[idx];
+    const aSibling = aParents[a];
+    const bSibling = bParents[b];
 
     if (siblings.indexOf(aSibling) > siblings.indexOf(bSibling)) {
         if (sharedParent === nodeB) {
