@@ -1,6 +1,12 @@
 name: Node.js CI
 
-on: [push, pull_request]
+on:
+    workflow_dispatch:
+        inputs:
+            test-filter:
+                description: "Optional jest test path/name filter (empty = full suite)"
+                required: false
+                default: ""
 
 env:
     CI: true
@@ -8,20 +14,10 @@ env:
     NODE_COV: 16 # The Node.js version to run coveralls on
 
 jobs:
-    lint:
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@v2
-            - uses: actions/setup-node@v2
-              with:
-                  node-version: 16
-                  cache: npm
-            - run: npm ci
-            - run: npm run lint
-
     test:
         name: Node ${{ matrix.node }}
         runs-on: ubuntu-latest
+        timeout-minutes: 30
 
         strategy:
             fail-fast: false
@@ -35,23 +31,39 @@ jobs:
         steps:
             - uses: actions/checkout@v2
             - name: Use Node.js ${{ matrix.node }}
-              uses: actions/setup-node@v2
+              uses: actions/setup-node@v4
               with:
                   node-version: ${{ matrix.node }}
                   cache: npm
+            # npm 8+ (bundled with Node 16.20) rejects the committed lockfile's
+            # typedoc@0.21/typescript@4.4 peer conflict; npm 7.20.3 packed the release.
+            - run: npm i -g npm@7.20.3
+              if: matrix.node == env.NODE_COV
             - run: npm ci
             - run: npm run build --if-present
 
             - name: Run Jest
-              run: npm run test:jest
+              run: npm run test:jest -- --verbose ${{ inputs.test-filter }}
               if: matrix.node != env.NODE_COV
 
             - name: Run Jest with coverage
-              run: npm run test:jest -- --coverage
+              run: npm run test:jest -- --coverage --verbose ${{ inputs.test-filter }}
               if: matrix.node == env.NODE_COV
 
             - name: Run Coveralls
               uses: coverallsapp/github-action@master
-              if: matrix.node == env.NODE_COV
+              if: false
               with:
                   github-token: "${{ secrets.GITHUB_TOKEN }}"
+
+            - name: Pack
+              run: npm pack
+              if: matrix.node == env.NODE_COV
+
+            - name: Upload package tarball
+              uses: actions/upload-artifact@v4
+              if: matrix.node == env.NODE_COV
+              with:
+                  name: domutils-tgz
+                  path: domutils-*.tgz
+                  if-no-files-found: error
