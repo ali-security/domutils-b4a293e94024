@@ -80,20 +80,33 @@ export function findOne(
     nodes: Node[],
     recurse = true
 ): Element | null {
-    let elem = null;
+    /*
+     * Walk the tree with an explicit stack of child lists instead of
+     * recursing, so deeply nested documents cannot overflow the call stack.
+     * Each frame holds a list and the index of its next node; lengths are
+     * read live, so nodes are visited in the same order as before.
+     */
+    const stack: { nodes: Node[]; index: number }[] = [{ nodes, index: 0 }];
 
-    for (let i = 0; i < nodes.length && !elem; i++) {
-        const checked = nodes[i];
-        if (!isTag(checked)) {
+    while (stack.length > 0) {
+        const frame = stack[stack.length - 1];
+        if (frame.index >= frame.nodes.length) {
+            stack.pop();
             continue;
-        } else if (test(checked)) {
-            elem = checked;
-        } else if (recurse && checked.children.length > 0) {
-            elem = findOne(test, checked.children);
+        }
+
+        const checked = frame.nodes[frame.index++];
+        if (!isTag(checked)) continue;
+        if (test(checked)) return checked;
+        if (!recurse) continue;
+
+        const { children } = checked;
+        if (children.length > 0) {
+            stack.push({ nodes: children, index: 0 });
         }
     }
 
-    return elem;
+    return null;
 }
 
 /**
@@ -105,13 +118,7 @@ export function existsOne(
     test: (elem: Element) => boolean,
     nodes: Node[]
 ): boolean {
-    return nodes.some(
-        (checked) =>
-            isTag(checked) &&
-            (test(checked) ||
-                (checked.children.length > 0 &&
-                    existsOne(test, checked.children)))
-    );
+    return findOne(test, nodes) !== null;
 }
 
 /**
